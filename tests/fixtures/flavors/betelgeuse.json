@@ -1,0 +1,311 @@
+{
+ "id": "betelgeuse",
+ "name": "Betelgeuse",
+ "tagline": "Your living room console, in Sunshine style",
+ "available": true,
+ "stability": "beta",
+ "order": 3,
+ "color": "#4cc94c",
+ "x": 0.81,
+ "y": 0.43,
+ "magnitude": 0.95,
+ "description": "A console-like system for gaming and couch use: the system files are read-only, snapshots let you roll back a bad update, and a Steam Console session starts straight into your games. Pick moons to shape it for work, play, study or a home server.",
+ "desktop_selection": { "primary": "desktop-plasma", "additional": [] },
+ "features": [
+  "Steam Console session that boots into your game library",
+  "Read-only system files with snapshot rollback and factory reset",
+  "Gamescope, controller rules and game performance tools",
+  "Seven moons to tailor it: work, gaming, development, creating, study, media, homelab"
+ ],
+ "sunshine": [
+  "sunshine-edition-betelgeuse",
+  "sunshine-art-betelgeuse"
+ ],
+ "packages": [
+  "gamescope",
+  "gamescope-session-steam-git",
+  "steam-devices",
+  "gamemode",
+  "lib32-gamemode",
+  "mangohud",
+  "lib32-mangohud",
+  "xorg-xwayland",
+  "snapper",
+  "snap-pac",
+  "grub-btrfs",
+  "btrfs-progs",
+  "inotify-tools"
+ ],
+ "apps": [
+  "steam",
+  "protonge"
+ ],
+ "needs_network": "Steam, Proton-GE and the gamescope session are downloaded during installation, or at the first update when you install offline. Steam needs the 32-bit repository, which is switched on for you.",
+ "moons": [
+  {
+   "id": "luna",
+   "name": "Luna",
+   "description": "Work and office: documents, mail, PDFs, scanning and printing.",
+   "packages": [
+    "thunderbird",
+    "hunspell-en_us",
+    "xournalpp",
+    "simple-scan",
+    "pdfarranger"
+   ],
+   "apps": [
+    "libreoffice",
+    "okular",
+    "printing"
+   ],
+   "sunshine": [
+    "sunshine-moon-luna"
+   ]
+  },
+  {
+   "id": "io",
+   "name": "Io",
+   "description": "Gaming: launchers, Windows game compatibility, overlays and capture.",
+   "packages": [
+    "lutris",
+    "goverlay",
+    "protontricks",
+    "obs-studio",
+    "retroarch",
+    "dolphin-emu",
+    "vulkan-icd-loader",
+    "lib32-vulkan-icd-loader"
+   ],
+   "apps": [
+    "heroic",
+    "wine",
+    "bottles",
+    "piper",
+    "discord"
+   ],
+   "sunshine": [
+    "sunshine-moon-io"
+   ]
+  },
+  {
+   "id": "titan",
+   "name": "Titan",
+   "description": "Development: compilers, containers, editors and Git tools.",
+   "packages": [
+    "base-devel",
+    "docker",
+    "docker-compose",
+    "distrobox",
+    "podman",
+    "rust",
+    "go",
+    "nodejs",
+    "npm",
+    "python-pip",
+    "clang",
+    "cmake",
+    "gdb",
+    "lazygit",
+    "jq",
+    "ripgrep",
+    "fzf"
+   ],
+   "apps": [
+    "neovim",
+    "vscodium",
+    "github-desktop",
+    "alacritty"
+   ],
+   "sunshine": [
+    "sunshine-moon-titan"
+   ]
+  },
+  {
+   "id": "europa",
+   "name": "Europa",
+   "description": "Content creation: video, photo, drawing, 3D and audio.",
+   "packages": [
+    "blender",
+    "krita",
+    "inkscape",
+    "gimp",
+    "kdenlive",
+    "audacity",
+    "ardour",
+    "darktable",
+    "handbrake",
+    "ffmpeg",
+    "obs-studio"
+   ],
+   "apps": [
+    "vlc"
+   ],
+   "sunshine": [
+    "sunshine-moon-europa"
+   ]
+  },
+  {
+   "id": "ganymede",
+   "name": "Ganymede",
+   "description": "Study and education: notes, flashcards, science and math tools.",
+   "packages": [
+    "anki",
+    "calibre",
+    "zotero",
+    "geogebra",
+    "stellarium",
+    "kalzium",
+    "gcompris-qt",
+    "octave",
+    "texstudio",
+    "jupyterlab",
+    "python-numpy",
+    "python-scipy",
+    "python-matplotlib",
+    "python-pandas"
+   ],
+   "apps": [
+    "obsidian",
+    "okular"
+   ],
+   "sunshine": [
+    "sunshine-moon-ganymede"
+   ]
+  },
+  {
+   "id": "triton",
+   "name": "Triton",
+   "description": "Media centre: movies, music and streaming on the big screen.",
+   "packages": [
+    "kodi",
+    "mpd",
+    "ncmpcpp",
+    "yt-dlp",
+    "haruna",
+    "elisa",
+    "celluloid"
+   ],
+   "apps": [
+    "vlc",
+    "mpv",
+    "spotify",
+    "netflix"
+   ],
+   "sunshine": [
+    "sunshine-moon-triton"
+   ]
+  },
+  {
+   "id": "antares",
+   "name": "Antares",
+   "description": "Homelab and cloud: Cockpit, containers, Kubernetes, storage tools, Nextcloud, Jellyfin and WireGuard.",
+   "packages": [
+    "cockpit",
+    "cockpit-podman",
+    "cockpit-storaged",
+    "cockpit-machines",
+    "podman",
+    "podman-compose",
+    "k3s-bin",
+    "kubectl",
+    "helm",
+    "k9s",
+    "btrfs-progs",
+    "btrfs-assistant",
+    "snapper",
+    "zfs-utils",
+    "smartmontools",
+    "mdadm",
+    "lvm2",
+    "nextcloud",
+    "jellyfin-server",
+    "jellyfin-web",
+    "wireguard-tools",
+    "restic",
+    "rclone",
+    "samba",
+    "nfs-utils",
+    "nginx",
+    "fail2ban"
+   ],
+   "apps": [
+    "qemu"
+   ],
+   "sunshine": [
+    "sunshine-moon-antares"
+   ]
+  }
+ ],
+ "connected_to": [
+  "sol"
+ ],
+ "addons": [
+  {
+   "id": "immutability",
+   "name": "Immutability",
+   "description": "Read-only /usr that pacman still updates through its hooks, restore points, factory reset.",
+   "packages": [
+    "snapper",
+    "snap-pac",
+    "grub-btrfs",
+    "btrfs-progs",
+    "inotify-tools"
+   ],
+   "sunshine": [
+    "sunshine-edition-betelgeuse"
+   ],
+   "services": {
+    "enable": [
+     "sunshine-betelgeuse-readonly.service",
+     "sunshine-betelgeuse-firstboot.service"
+    ],
+    "disable": [
+     "sunshine-betelgeuse-readonly.service",
+     "sunshine-betelgeuse-firstboot.service"
+    ]
+   },
+   "commands": {
+    "enable": [
+     [
+      "sunshine-readonly",
+      "on"
+     ]
+    ],
+    "disable": [
+     [
+      "sunshine-readonly",
+      "off"
+     ]
+    ],
+    "before_leave": [
+     [
+      "sunshine-readonly",
+      "off"
+     ]
+    ]
+   },
+   "config": [
+    {
+     "file": "etc/sunshine/betelgeuse.conf",
+     "key": "READONLY",
+     "value": "yes",
+     "off": "no"
+    }
+   ],
+   "conflicts": {
+    "portage-layer": "Portage writes into /usr outside pacman's hooks, which a read-only /usr refuses"
+   },
+   "warn_leave": "/usr becomes writable again; restore points are kept."
+  },
+  {
+   "id": "steam-console",
+   "name": "Steam Console session",
+   "description": "Gamescope Steam session that boots into the game library, Proton-GE, MangoHud, GameMode.",
+   "rest": true,
+   "sunshine": [
+    "sunshine-edition-betelgeuse"
+   ],
+   "network": true
+  }
+ ]
+}

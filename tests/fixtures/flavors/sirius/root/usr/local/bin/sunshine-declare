@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""sunshine-declare: the declarative setup of Sunshine OS Sirius.
+
+Reads /etc/sunshine/declarative.toml and makes the system match it: pacman packages (installed if missing), Nix packages (in the Sunshine
+profile /nix/var/nix/profiles/sunshine), and systemd services (enable / disable / mask). It runs at boot, after updates through the Sunshine
+tools and when a package change is noticed (sunshine-declare.path). Every apply is recorded as a generation so `rollback` can return to the
+previous file.
+
+  sunshine-declare plan | apply | status | rollback | generations
+  sunshine-declare add|remove pacman|nix|service NAME
+Options: --quiet  --config FILE  (SUNSHINE_DECLARE_CONFIG)  --dry-run
+"""
+import json, os, shutil, subprocess, sys, time, tomllib
+
+CONFIG = os.environ.get("SUNSHINE_DECLARE_CONFIG", "/etc/sunshine/declarative.toml")
+STATE = os.environ.get("SUNSHINE_DECLARE_STATE", "/var/lib/sunshine/declarative")
+NIX_PROFILE = os.environ.get("SUNSHINE_NIX_PROFILE", "/nix/var/nix/profiles/sunshine")
+NIXPKGS_CHANNEL = os.environ.get("SUNSHINE_NIXPKGS_CHANNEL", "https://channels.nixos.org/nixpkgs-unstable")
+NIX_CHANNELS = os.environ.get("SUNSHINE_NIX_CHANNELS", "/root/.nix-defexpr/channels")
+QUIET = "--quiet" in sys.argv
+DRY = "--dry-run" in sys.argv
+Y, G, R, N = "\033[38;5;220m", "\033[32m", "\033[31m", "\033[0m"
+
+
+def say(msg, color=""):
+    if not QUIET:
+        print(f"{color}{msg}{N if color else ''}")
+
+
+def run(cmd, check=False):
+    return subprocess.run(cmd, capture_output=True, text=True, check=check)
+
+
+def load(path=None):
+    with open(path or CONFIG, "rb") as f:
+        cfg = tomllib.load(f)
+    cfg.setdefault("options", {})
+    cfg.setdefault("packages", {}).setdefault("pacman", [])
+    cfg["packages"].setdefault("nix", [])
+    sv = cfg.setdefault("services", {})
+    for k in ("enable", "disable", "mask"):
+        sv.setdefault(k, [])
+    return cfg
+
+
+def installed_pacman():
+    return set(run(["pacman", "-Qq"]).stdout.split())
+
+
+def nix_present():
+    return shutil.which("nix") is not None
+
+
+def installed_nix():
+    """Names (including versions) in the legacy nix-env Sunshine profile."""
+    if not nix_present() or not os.path.exists(NIX_PROFILE + "-1-link") and not os.path.exists(NIX_PROFILE):
+        return set()
+    r = run(["nix-env", "--query", "--installed", "--json", "--profile", NIX_PROFILE])
+    if r.returncode:
+        return set()
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        return set()
+    return {str(item.get("name") or key) for key, item in data.items() if isinstance(item, dict)}
+
+
+def nix_env():
+    """Use the root's traditional nixpkgs channel for legacy nix-env operations."""
+    env = os.environ.copy()
+    env["NIX_PATH"] = f"nixpkgs={NIX_CHANNELS}/nixpkgs"
+    return env
+
+
+def ensure_nix_channel():
+    # nix-channel --update owns the `channels` path and atomically replaces it
+    # with a symlink to its generated channel set. Pre-creating it as a
+    # directory makes the update fail with “Is a directory”.
+    channels = run(["nix-channel", "--list"])
+    current = next((parts[1] for line in channels.stdout.splitlines()
+                    if len(parts := line.split(maxsplit=1)) == 2 and parts[0] == "nixpkgs"), None)
+    if current != NIXPKGS_CHANNEL:
+        if current is not None:
+            removed = run(["nix-channel", "--remove", "nixpkgs"])
+            if removed.returncode:
+                return removed
+        added = run(["nix-channel", "--add", NIXPKGS_CHANNEL, "nixpkgs"])
+        if added.returncode:
+            return added
+    return run(["nix-channel", "--update", "nixpkgs"])
+
+
+def unit_state(unit):
+    enabled = run(["systemctl", "is-enabled", unit]).stdout.strip()
+    return enabled
+
+
+def plan(cfg):
+    p = {"pacman_install": [], "nix_install": [], "nix_remove": [], "enable": [], "disable": [], "mask": []}
+    have = installed_pacman()
+    p["pacman_install"] = [x for x in cfg["packages"]["pacman"] if x not in have]
+    if cfg["packages"]["nix"]:
+        if not nix_present():
+            p["nix_install"] = list(cfg["packages"]["nix"])
+        else:
+            have_nix = installed_nix()
+            p["nix_install"] = [x for x in cfg["packages"]["nix"]
+                                if not any(n == x or n.startswith(x + "-") for n in have_nix)]
+            if cfg["options"].get("prune_nix", True):
+                p["nix_remove"] = sorted(n for n in have_nix
+                                         if not any(n == x or n.startswith(x + "-") for x in cfg["packages"]["nix"]))
+    for u in cfg["services"]["enable"]:
+        if unit_state(u) not in ("enabled", "static", "alias", "enabled-runtime"):
+            p["enable"].append(u)
+    for u in cfg["services"]["disable"]:
+        if unit_state(u) in ("enabled", "enabled-runtime"):
+            p["disable"].append(u)
+    for u in cfg["services"]["mask"]:
+        if unit_state(u) != "masked":
+            p["mask"].append(u)
+    return p
+
+
+def show(p):
+    labels = {"pacman_install": "install with pacman", "nix_install": "install with Nix", "nix_remove": "remove from the Nix profile",
+              "enable": "enable service", "disable": "disable service", "mask": "mask service"}
+    n = 0
+    for k, lab in labels.items():
+        for item in p[k]:
+            say(f"  {lab}: {item}")
+            n += 1
+    return n
+
+
+def apply(cfg):
+    if not cfg["options"].get("enabled", True):
+        say("declarative setup is switched off in the file (enabled = false)")
+        return 0
+    p = plan(cfg)
+    n = show(p)
+    if not n:
+        say("the system already matches the declaration", G)
+        if not DRY:
+            record(p, 0)
+        return 0
+    if DRY:
+        return 0
+    errors = 0
+    if p["pacman_install"]:
+        say("installing pacman packages ...", Y)
+        r = run(["pacman", "-S", "--needed", "--noconfirm", *p["pacman_install"]])
+        if r.returncode:
+            errors += 1
+            say("pacman failed: " + (r.stderr.strip().splitlines() or ["?"])[-1], R)
+    if p["nix_install"] or p["nix_remove"]:
+        if not nix_present():
+            say("Nix is not installed: install it (sudo pacman -S nix) or remove the Nix packages from the file", R)
+            errors += 1
+        else:
+            os.makedirs(os.path.dirname(NIX_PROFILE), exist_ok=True)
+            if p["nix_install"]:
+                say("updating the traditional nixpkgs channel ...", Y)
+                r = ensure_nix_channel()
+                if r.returncode:
+                    errors += 1
+                    say("nix-channel failed: " + (r.stderr.strip().splitlines() or ["?"])[-1], R)
+            for name in p["nix_install"]:
+                if errors:
+                    break
+                say(f"nix: installing {name} ...", Y)
+                r = subprocess.run(["nix-env", "--install", "--attr", f"nixpkgs.{name}", "--profile", NIX_PROFILE],
+                                   capture_output=True, text=True, env=nix_env())
+                if r.returncode:
+                    errors += 1
+                    say(f"nix install {name} failed: " + (r.stderr.strip().splitlines() or ["?"])[-1], R)
+            for name in p["nix_remove"]:
+                say(f"nix: removing {name} ...", Y)
+                r = subprocess.run(["nix-env", "--uninstall", name, "--profile", NIX_PROFILE],
+                                   capture_output=True, text=True, env=nix_env())
+                errors += bool(r.returncode)
+    for u in p["enable"]:
+        r = run(["systemctl", "enable", "--now", u])
+        if r.returncode:
+            r = run(["systemctl", "enable", u])            # not running in a booted system (chroot, test): enabling is enough
+        errors += bool(r.returncode)
+        if r.returncode:
+            say(f"could not enable {u}", R)
+    for u in p["disable"]:
+        errors += bool(run(["systemctl", "disable", "--now", u]).returncode)
+    for u in p["mask"]:
+        errors += bool(run(["systemctl", "mask", "--now", u]).returncode)
+    record(p, errors)
+    say("done" if not errors else f"finished with {errors} problem(s)", G if not errors else R)
+    return 1 if errors else 0
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def generations():
+    gens = os.path.join(STATE, "generations")
+    return gens, sorted(f for f in os.listdir(gens) if f.endswith(".toml")) if os.path.isdir(gens) else []
+
+
+def record(p, errors):
+    """One generation per distinct declaration, also when applying it changed nothing (the first file, removals)."""
+    gens, files = generations()
+    same = bool(files) and read(os.path.join(gens, files[-1])) == read(CONFIG)
+    if same and not any(p.values()):
+        return
+    os.makedirs(gens, exist_ok=True)
+    n = len(files) + (0 if same else 1)
+    shutil.copy(CONFIG, os.path.join(gens, f"{n:04d}.toml"))
+    with open(os.path.join(gens, f"{n:04d}.json"), "w") as f:
+        json.dump({"time": int(time.time()), "changes": p, "errors": errors}, f, indent=1)
+
+
+def cmd_status(cfg):
+    p = plan(cfg)
+    n = show(p)
+    say("no drift" if not n else f"{n} difference(s) from the declaration", G if not n else Y)
+    return 1 if n else 0
+
+
+def cmd_rollback():
+    gens, files = generations()
+    current = read(CONFIG)
+    name = next((f for f in reversed(files) if read(os.path.join(gens, f)) != current), None)
+    if name is None:
+        say("no earlier generation to go back to", R)
+        return 1
+    shutil.copy(os.path.join(gens, name), CONFIG)
+    say(f"restored the declaration of {name[:-5]}; applying", Y)
+    return apply(load())
+
+
+def edit(action, kind, name):
+    """Edit the file in place (keeps comments): add/remove NAME in the right list."""
+    section_key = {"pacman": ("packages", "pacman"), "nix": ("packages", "nix"), "service": ("services", "enable")}[kind]
+    with open(CONFIG) as f:
+        text = f.read().split("\n")
+    sec, key = section_key
+    cur = None
+    for i, line in enumerate(text):
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            cur = s[1:-1]
+        elif cur == sec and s.startswith(key) and "=" in s and "[" in s:
+            j = i
+            while "]" not in text[j].split("#")[0]:
+                j += 1
+            block = "\n".join(text[i:j + 1])
+            items = tomllib.loads(block)[key]
+            if action == "add" and name not in items:
+                items.append(name)
+            elif action == "remove":
+                items = [x for x in items if x != name]
+            if not DRY:
+                record({}, 0)                        # keep the file as it was, for rollback
+            new = f"{key} = [" + ", ".join(json.dumps(x) for x in items) + "]"
+            text[i:j + 1] = [new]
+            with open(CONFIG, "w") as f:
+                f.write("\n".join(text))
+            say(f"{action}: {name} ({kind})")
+            return 0
+    say("could not find the list in the file", R)
+    return 1
+
+
+def parse(argv):
+    """The words of the command line; --config FILE sets CONFIG. None when its value is missing."""
+    global CONFIG
+    args, rest = [], iter(argv)
+    for a in rest:
+        if a == "--config" or a.startswith("--config="):
+            value = a.partition("=")[2] if "=" in a else next(rest, "")
+            if not value:
+                return None
+            CONFIG = value
+        elif not a.startswith("--"):
+            args.append(a)
+    return args
+
+
+def main():
+    args = parse(sys.argv[1:])
+    if args is None:
+        print(__doc__)
+        return 2
+    cmd = args[0] if args else "status"
+    if os.geteuid() != 0 and cmd in ("apply", "rollback", "add", "remove") and not DRY and "SUNSHINE_DECLARE_CONFIG" not in os.environ:
+        os.execvp("sudo", ["sudo", sys.argv[0], *sys.argv[1:]])
+    if cmd in ("plan", "status", "apply") and not os.path.exists(CONFIG):
+        say(f"no declaration at {CONFIG}", R)
+        return 1
+    if cmd == "plan":
+        n = show(plan(load()))
+        say("nothing to do" if not n else f"{n} change(s) would be made")
+        return 0
+    if cmd == "status":
+        return cmd_status(load())
+    if cmd == "apply":
+        return apply(load())
+    if cmd == "rollback":
+        return cmd_rollback()
+    if cmd == "generations":
+        gens = os.path.join(STATE, "generations")
+        for f in sorted(os.listdir(gens)) if os.path.isdir(gens) else []:
+            if f.endswith(".json"):
+                d = json.load(open(os.path.join(gens, f)))
+                say(f"{f[:-5]}  {time.strftime('%Y-%m-%d %H:%M', time.localtime(d['time']))}  errors={d['errors']}")
+        return 0
+    if cmd in ("add", "remove") and len(args) == 3 and args[1] in ("pacman", "nix", "service"):
+        rc = edit(cmd, args[1], args[2])
+        return rc or (apply(load()) if not DRY else 0)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

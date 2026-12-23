@@ -1,0 +1,36 @@
+{
+ "id": "temple",
+ "name": "Temple",
+ "tagline": "TempleOS, extended and converted, not imitated",
+ "available": true,
+ "stability": "beta",
+ "network_required": true,
+ "order": 11,
+ "color": "#ff5555",
+ "accent": "#ffff55",
+ "x": 0.93,
+ "y": 0.6,
+ "magnitude": 0.7,
+ "description": "Beta. TempleOS V5.03 converted in place by a step-checked script that writes its own undo: the Temple desktop stays untouched, and Sunshine adds an optional HolyC tiling window manager with Hyprland-style config, a paru-like HolyC package manager with hash-pinned repositories, and networking from Shrine that is off until you switch it on. The installed system hosts the converted disk image in QEMU full-screen, so it starts on UEFI and BIOS machines alike. TOOM is not part of the installer unless you ask for it: it is fetched from its author's repository, never shipped. Tested in QEMU; real hardware is not tested.",
+ "features": [
+  "TempleOS V5.03 converted by a step-checked script that writes its own undo",
+  "Temple desktop untouched by default; Sunshine tiling desktop one command away",
+  "Package manager with pinned hashes and Hyprland-style tiling config",
+  "Networking from Shrine donor code, off by default",
+  "Hosted in QEMU full-screen: starts on UEFI and BIOS machines alike"
+ ],
+ "desktop_selection": {
+  "primary": "desktop-plasma",
+  "additional": []
+ },
+ "sunshine": [],
+ "packages": [
+  "qemu-system-x86",
+  "qemu-ui-gtk"
+ ],
+ "connected_to": [
+  "canopus"
+ ],
+ "needs_network": "An internet connection is required to select and install Temple: the installer fetches the pinned TempleOS image and builds the converted disk (about 15 minutes).",
+ "base": "templeos"
+}

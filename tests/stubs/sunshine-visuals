@@ -1,0 +1,6 @@
+#!/bin/sh
+# Test double: `set SUN` records the sun in <root>/etc/sunshine/visuals like the real tool.
+[ -n "$STUB_LOG" ] && echo "sunshine-visuals $*" >> "$STUB_LOG"
+case "$STUB_FAIL" in *sunshine-visuals*) echo failed >&2; exit 1;; esac
+[ "$1" = set ] && { mkdir -p "$SUNSHINE_VISUALS_ROOT/etc/sunshine"; echo "$2" > "$SUNSHINE_VISUALS_ROOT/etc/sunshine/visuals"; }
+exit 0

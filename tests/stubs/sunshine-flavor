@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+# Test double of `sunshine-flavor overlay ID --root R --only a,b`: copies those files of FLAVORS/ID/root (the real tool uses the same copy rules).
+import os, shutil, sys
+a = sys.argv[1:]
+assert a[0] == "overlay"
+root = a[a.index("--root") + 1]; only = a[a.index("--only") + 1].split(",")
+src = os.path.join(os.environ["SUNSHINE_FLAVORS"], a[1], "root")
+for rel in only:
+    s = os.path.join(src, rel); d = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(d), exist_ok=True)
+    if os.path.lexists(d): os.remove(d)
+    if os.path.islink(s): os.symlink(os.readlink(s), d)
+    else: shutil.copy2(s, d)

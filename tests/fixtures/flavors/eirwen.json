@@ -1,0 +1,47 @@
+{
+ "id": "eirwen",
+ "name": "Eirwen · WISE J085510.83",
+ "tagline": "A NixOS system for the Sunshine family",
+ "available": true,
+ "stability": "beta",
+ "order": 7,
+ "color": "#39cbed",
+ "x": 0.7,
+ "y": 0.17,
+ "magnitude": 0.82,
+ "description": "Selecting Eirwen installs NixOS as the primary system. Its readable, declarative configuration is a manifesto, edited through a graphical NixOS configuration editor. The live SunshineOS installer needs an internet connection to fetch NixOS.",
+ "package_backend": "nixos",
+ "features": [
+  "NixOS installed as the primary system, informed by a rewrite of Tak_OS",
+  "Graphical editor for the NixOS system configuration",
+  "Declarative packages, services and desktop choices",
+  "NixOS generation rollback and recovery",
+  "Five blue-cyan wallpapers and a unique Eirwen logo"
+ ],
+ "sunshine": [],
+ "apps": [
+  "firefox",
+  "libreoffice",
+  "vlc",
+  "gwenview"
+ ],
+ "tools_repo": "sunshine-tools-nixos",
+ "packages": [],
+ "needs_network": "An internet connection is required to select and install Eirwen.",
+ "connected_to": [
+  "sirius"
+ ],
+ "options": [
+  {
+   "id": "allow-unfree",
+   "name": "Allow unfree software",
+   "description": "Permit proprietary packages from Nixpkgs when you explicitly add them."
+  },
+  {
+   "id": "experimental-features",
+   "name": "Allow experimental features",
+   "description": "Opt in to the experimental Nix command-line interface. Flakes remain disabled."
+  }
+ ],
+ "base": "nixos"
+}

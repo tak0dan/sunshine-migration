@@ -1,0 +1,64 @@
+{
+ "id": "sirius",
+ "name": "Sirius",
+ "tagline": "Declared, not assembled",
+ "available": true,
+ "stability": "alpha",
+ "order": 2,
+ "color": "#4d8bff",
+ "x": 0.42,
+ "y": 0.22,
+ "magnitude": 0.9,
+ "description": "Everything in Sol, plus Nix: core packages and services are written in one file and the system is made to match it.",
+ "desktop_selection": { "primary": "desktop-plasma", "additional": ["desktop-hyprland"] },
+ "features": [
+  "Nix package manager",
+  "One file declares packages and services",
+  "Generations: go back to an earlier declaration"
+ ],
+ "sunshine": [
+  "sunshine-art-sirius"
+ ],
+ "packages": [
+  "nix"
+ ],
+ "needs_network": "An internet connection is required to select and install Sirius.",
+ "after_packages": [
+  "etc/nix"
+ ],
+ "connected_to": [
+  "sol"
+ ],
+ "options": [
+  {
+   "id": "allow-unfree",
+   "name": "Allow unfree software",
+   "description": "Permit proprietary packages from Nixpkgs when you explicitly add them."
+  },
+  {
+   "id": "experimental-features",
+   "name": "Allow experimental features",
+   "description": "Opt in to the experimental Nix command-line interface. Flakes remain disabled."
+  }
+ ],
+ "addons": [
+  {
+   "id": "nix-management",
+   "name": "Nix management",
+   "description": "The Nix package manager and one declarative file for packages and services (sunshine-declare), with generations.",
+   "rest": true,
+   "network": true,
+   "services": {
+    "enable": [
+     "nix-daemon.socket",
+     "sunshine-declare.path"
+    ],
+    "disable": [
+     "nix-daemon.socket",
+     "sunshine-declare.path"
+    ]
+   },
+   "warn_leave": "Nix packages stay in /nix; only the Nix tooling and its services are switched off."
+  }
+ ]
+}

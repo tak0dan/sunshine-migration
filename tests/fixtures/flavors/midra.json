@@ -1,0 +1,29 @@
+{
+  "id": "midra",
+  "name": "Midra",
+  "tagline": "Gentoo stage3 with KDE Plasma, translated for familiar hands",
+  "available": true,
+  "network_required": true,
+  "order": 10,
+  "color": "#e8ff00",
+  "x": 0.12,
+  "y": 0.93,
+  "magnitude": 0.72,
+  "description": "Gentoo from the official stage3 (GPG-verified) with Portage, KDE Plasma from Gentoo's binary host, SDDM and NetworkManager. Online-only. BETA: the installed system boots to the Plasma login in a VM; installing from this ISO through Calamares and GRUB is still being verified. Measured: about 3 GB of downloads, 30 to 60 minutes and 9 GB on disk. Extra apps: pacman -S after the first boot.",
+  "features": [
+    "Gentoo stage3 (systemd), unpacked only after its GPG signature is verified",
+    "Portage with Gentoo's signed binary host: Plasma without compiling",
+    "KDE Plasma, SDDM, NetworkManager, GRUB (UEFI and BIOS, LUKS, btrfs)",
+    "Pacman-style commands for Portage (sunshine-portage), snapshot before every update",
+    "Neon toxic yellow-orange palette with frenzy-flame artwork"
+  ],
+  "sunshine": [],
+  "packages": [],
+  "connected_to": [
+    "priorus"
+  ],
+  "needs_network": "An internet connection is required to select and install Midra: the Gentoo stage3 and the packages are downloaded during installation.",
+  "stability": "beta",
+  "tools_repo": "sunshine-tools-gentoo",
+ "base": "gentoo"
+}

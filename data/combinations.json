@@ -1,0 +1,8 @@
+[
+ {"features": ["immutability", "nix-management"], "text": "immutability + nix-management: Nix lives in /nix, a separate writable mount, so it is not affected by the read-only /usr; sunshine-declare keeps working."},
+ {"features": ["immutability", "pentesting"], "text": "immutability + pentesting: tools install through pacman, whose hooks open /usr for the transaction and close it again (the layering mechanism that exists today; sunshine-atomic is not built yet). Tools that write into /usr by hand are refused."},
+ {"features": ["immutability", "builders"], "text": "immutability + builders: package builds run in the user's tree or in containers; installing the result goes through pacman and its hooks."},
+ {"features": ["immutability", "developer-tools"], "text": "immutability + developer-tools: install with pacman; global npm/pip/cargo installs into /usr are refused, use the user prefix or containers."},
+ {"features": ["tor-bridging", "pentesting"], "text": "tor-bridging + pentesting: all packages are installed first and Tor private mode stays OFF until you run `sunshine-polaris on`; in private mode only TCP and DNS leave through Tor, so scanners that need UDP/ICMP need `sunshine-polaris lab on` (local network)."},
+ {"features": ["tor-bridging", "builders"], "text": "tor-bridging + builders: with private mode on, image and package builds can only reach the network through Tor; switch it off (sunshine-polaris off) for big downloads."}
+]

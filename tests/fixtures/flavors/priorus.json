@@ -1,0 +1,58 @@
+{
+ "id": "priorus",
+ "name": "Priorus",
+ "tagline": "Arch underneath, Portage on top",
+ "available": true,
+ "stability": "stable",
+ "network_required": true,
+ "tools_repo": "sunshine-tools-gentoo",
+ "order": 9,
+ "color": "#c070c5",
+ "accent": "#e5af26",
+ "x": 0.349,
+ "y": 0.652,
+ "magnitude": 0.78,
+ "desktop_selection": { "primary": "desktop-plasma", "additional": ["desktop-hyprland"] },
+  "description": "Everything in Sol, with the system base (kernel, boot loader, firmware, drivers, desktop session) kept by pacman and other software managed by Gentoo's Portage. A pacman-style command interpreter translates familiar commands into Portage and explains every difference. Uses Gentoo's OpenPGP-signed tree snapshots when rsync is blocked and needs an internet connection to install.",
+ "features": [
+  "Arch base owned by pacman, everything else by Portage, with a generated map so the two never own the same file",
+  "Pacman-style commands (-S, -R, -Q, -Syu) translated to emerge, with notes on names, USE flags and slots",
+  "Gentoo tree snapshots are signature-checked; software builds from source by default, and binary packages require a verified signer",
+  "Yellow and purple artwork: five wallpapers and a unique Priorus logo"
+ ],
+ "sunshine": [
+  "sunshine-art-priorus",
+  "sunshine-portage",
+  "sunshine-tools-gentoo"
+ ],
+ "packages": [],
+ "needs_network": "An internet connection is required to select and install Priorus.",
+ "connected_to": [
+  "sol",
+  "midra"
+ ],
+ "addons": [
+  {
+   "id": "portage-layer",
+   "name": "Portage layer",
+   "description": "User software built by Gentoo Portage on top of the Arch base, with a generated map so pacman and Portage never share a file.",
+   "rest": true,
+   "network": true,
+   "commands": {
+    "enable": [
+     [
+      "sunshine-portage",
+      "setup",
+      "--sync",
+      "--webrsync"
+     ]
+    ],
+    "disable": []
+   },
+   "conflicts": {
+    "immutability": "Portage writes into /usr outside pacman's hooks, which a read-only /usr refuses"
+   },
+   "warn_leave": "Software that Portage installed stays on disk; it is not removed."
+  }
+ ]
+}

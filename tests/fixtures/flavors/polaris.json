@@ -1,0 +1,180 @@
+{
+  "id": "polaris",
+  "name": "Polaris",
+  "tagline": "Privacy-hardened, with a pentest lab",
+  "available": true,
+  "stability": "beta",
+  "order": 5,
+  "color": "#f4f6ff",
+  "x": 0.18,
+  "y": 0.69,
+  "magnitude": 0.8,
+  "description": "A privacy-hardened XFCE desktop with security tools already installed. The firewall blocks everything by default, traffic can be sent through Tor with a kill switch, and a lab mode opens the local network when you want to test on purpose.",
+  "desktop_selection": {
+    "primary": "desktop-xfce",
+    "additional": []
+  },
+  "features": [
+    "XFCE desktop with ASCII wallpapers",
+    "Default-deny firewall (nftables)",
+    "Tor routing with bridge selection and a kill switch",
+    "Pentest tools preinstalled: Nmap, Wireshark, Metasploit, Ghidra and more",
+    "Lab mode for testing on your own network"
+  ],
+  "sunshine": [
+    "sunshine-edition-polaris",
+    "sunshine-art-polaris"
+  ],
+  "packages": [
+    "apparmor",
+    "audit"
+  ],
+  "apps": [
+    "blackarch",
+    "polaris-pentest"
+  ],
+  "needs_network": "The tools are downloaded during installation, or at the first update when you install offline. The BlackArch repository (more security tools) is added at the first online update and needs the internet.",
+  "moons": [
+    {
+      "id": "web",
+      "name": "Web",
+      "description": "Web application testing: intercepting proxy, scanners, TLS checks and HTTP clients.",
+      "packages": [
+        "zaproxy",
+        "sqlmap",
+        "nikto",
+        "gobuster",
+        "mitmproxy",
+        "sslscan",
+        "testssl.sh",
+        "httpie",
+        "hurl"
+      ]
+    },
+    {
+      "id": "network",
+      "name": "Network",
+      "description": "Network analysis and testing: scanners, packet capture, traffic statistics and VPN clients.",
+      "packages": [
+        "nmap",
+        "masscan",
+        "arp-scan",
+        "wireshark-cli",
+        "tcpdump",
+        "tcpflow",
+        "ngrep",
+        "iperf3",
+        "mtr",
+        "traceroute",
+        "ettercap",
+        "dsniff",
+        "hping",
+        "nbtscan",
+        "wireguard-tools",
+        "openvpn",
+        "nethogs",
+        "iftop",
+        "vnstat",
+        "bind",
+        "openbsd-netcat",
+        "socat"
+      ]
+    },
+    {
+      "id": "forensics",
+      "name": "Forensics",
+      "description": "Disk and memory forensics: imaging, carving, file analysis and malware triage.",
+      "packages": [
+        "sleuthkit",
+        "foremost",
+        "testdisk",
+        "ddrescue",
+        "libewf",
+        "binwalk",
+        "volatility3",
+        "yara",
+        "perl-image-exiftool",
+        "ssdeep",
+        "capstone",
+        "rizin",
+        "rkhunter",
+        "clamav",
+        "chntpw"
+      ]
+    },
+    {
+      "id": "osint",
+      "name": "OSINT",
+      "description": "Open-source intelligence: metadata, domain and account research, with Tor and proxies ready.",
+      "packages": [
+        "tor",
+        "torsocks",
+        "proxychains-ng",
+        "whois",
+        "bind",
+        "perl-image-exiftool",
+        "mat2",
+        "metadata-cleaner",
+        "onionshare",
+        "gallery-dl",
+        "yt-dlp",
+        "python-shodan",
+        "httpie"
+      ]
+    }
+  ],
+  "connected_to": [
+    "sol"
+  ],
+ "addons": [
+  {
+   "id": "tor-bridging",
+   "name": "Tor routing and bridges",
+   "description": "Default-deny nftables firewall, Tor-routed traffic, obfs4/snowflake/webtunnel bridges and a kill switch (off until `sunshine-polaris on`).",
+   "sunshine": [
+    "sunshine-edition-polaris"
+   ],
+   "services": {
+    "enable": [
+     "sunshine-polaris.service"
+    ],
+    "disable": [
+     "sunshine-polaris.service"
+    ]
+   },
+   "commands": {
+    "before_leave": [
+     [
+      "sunshine-polaris",
+      "off"
+     ]
+    ],
+    "disable": [
+     [
+      "sunshine-polaris",
+      "off"
+     ]
+    ]
+   },
+   "warn_leave": "Private mode (firewall and kill switch) is switched off first so normal networking and SSH work again."
+  },
+  {
+   "id": "pentesting",
+   "name": "Pentest lab and hardening",
+   "description": "BlackArch and pentest tools, lab mode for the local network, AppArmor and audit hardening.",
+   "rest": true,
+   "sunshine": [
+    "sunshine-edition-polaris"
+   ],
+   "network": true,
+   "services": {
+    "enable": [
+     "sunshine-polaris-harden.service"
+    ],
+    "disable": [
+     "sunshine-polaris-harden.service"
+    ]
+   }
+  }
+ ]
+}

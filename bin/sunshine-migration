@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts sunshine-migration (python, standard library; PIL only for picture logos).
+here=$(dirname "$(readlink -f "$0")")
+lib=$here/../lib
+[ -d "$lib/sunshine_migration" ] || lib=/usr/lib/sunshine-migration
+PYTHONPATH=$lib exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from sunshine_migration.cli import main; sys.exit(main())' "$lib" "$@"
