@@ -76,9 +76,11 @@ are not tinted: the art of the chosen sun is used as it is. Files you changed ar
 Refuses: not a Sunshine OS/Arch system, live ISO, not root, pending reboot or a kernel without modules, pacman locked, low disk, no network when packages are
 missing, an unfinished earlier run. State and journal: `/var/lib/sunshine/migration/` (`journal.json`, `state.json`, `history/`, `backup/`).
 
-## Tests
+## Status and tests
 
-`tests/run.sh` (unit tests on fake roots with stub tools), `tests/container/run.sh` (real pacman, local repository of dummy packages, in an Arch container).
-Only a VM can prove: an installed Sol disk migrated to Betelgeuse and Polaris and back, with the real boot (read-only `/usr`, GRUB menu, SDDM, Plasma wallpaper, Tor).
+Version 0.1.0 (tag `v0.1.0`). In the SunshineOS repository it is packaged as `pkgs/sunshine-migration` (in main, after the published 13.4.8.1.18).
+
+`tests/run.sh` (unit tests on fake roots with stub tools): 59 tests pass, 4 are skipped (they need Pillow, a SunshineOS checkout in `SUNSHINE_OS_SRC`, or uid 0). `tests/container/run.sh` (real pacman and a local repository of dummy packages, in an Arch container) was not run for this README.
+Not verified: no VM run is recorded. Only a VM can prove an installed Sol disk migrated to Betelgeuse and Polaris and back, with the real boot (read-only `/usr`, GRUB menu, SDDM, Plasma wallpaper, Tor).
 
 License: GPL-3.0-or-later. `lib/sunshine_migration/designmath.py` is vendored from design-math (same author).
