@@ -78,7 +78,7 @@ missing, an unfinished earlier run. State and journal: `/var/lib/sunshine/migrat
 
 ## Status and tests
 
-Version 0.1.0 (tag `v0.1.0`). In the SunshineOS repository it is packaged as `pkgs/sunshine-migration` (in main, after the published 13.4.8.1.18).
+Version 0.1.0 (tag `v0.1.0`). In the SunshineOS repository it is packaged as `pkgs/sunshine-migration` (published in `repo-2026d` since 2026-12-25, so installed systems get it with `sunshine-update`; the 13.4.8.1.18 ISO does not carry it).
 
 `tests/run.sh` (unit tests on fake roots with stub tools): 59 tests pass, 4 are skipped (they need Pillow, a SunshineOS checkout in `SUNSHINE_OS_SRC`, or uid 0). `tests/container/run.sh` (real pacman and a local repository of dummy packages, in an Arch container) was not run for this README.
 Not verified: no VM run is recorded. Only a VM can prove an installed Sol disk migrated to Betelgeuse and Polaris and back, with the real boot (read-only `/usr`, GRUB menu, SDDM, Plasma wallpaper, Tor).
