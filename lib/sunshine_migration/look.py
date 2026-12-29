@@ -8,6 +8,7 @@
   repaint            every coloured pixel of a source logo: hue h' = h + (h_P - h_ref), chroma C' = C * C_P / C_ref,
                      lightness L' = L + (L_P - L_ref) * min(C / C_ref, 1); greys stay grey, shading is kept
 """
+import os
 import re
 
 from . import designmath as d
@@ -36,6 +37,32 @@ def check_name(name, builtin=()):
     if squashed in {re.sub(r"[^a-z0-9]", "", b.lower()) for b in builtin}:
         raise LookError(f"{name!r} is the name of a built-in sun; choose it as a look (look <sun>) or pick another name")
     return name
+
+
+MAX_LOGO = 2 << 20
+LOGO_SIZES = {"grub": 150, "sddm": 128, "icon": 256, "fastfetch": 256}
+
+
+def check_logo(path):
+    """A logo file of the user: PNG or SVG, at most 2 MiB; an SVG may not script or reach out. Returns "png", "svg" or "txt"."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            head = fh.read(MAX_LOGO + 1)
+    except OSError as e:
+        raise LookError(f"--logo: cannot read {path!r}: {e}")
+    if size > MAX_LOGO:
+        raise LookError(f"--logo: {path!r} is larger than {MAX_LOGO >> 20} MiB")
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    txt = head[:MAX_LOGO].decode("utf-8", "replace").lower()
+    if "<svg" in txt[:2048]:
+        if re.search(r"<script|onload=|onclick=|href\s*=\s*[\"']\s*(https?:|file:|//)|<!entity|<foreignobject", txt):
+            raise LookError("--logo: the SVG contains scripts or external references")
+        return "svg"
+    if path.lower().endswith((".txt", ".ans", ".ansi")) and b"\0" not in head and head[:MAX_LOGO].decode("utf-8", "replace").count("\ufffd") == 0:
+        return "txt"                                   # an ASCII/ANSI art logo for the terminal
+    raise LookError("--logo: only PNG, SVG and text-art logos are accepted")
 
 
 def slug(name):
@@ -92,7 +119,8 @@ def derive(primary, accent=None):
     if fill != accent:
         notes.append(f"accent fill moved from {accent} to {fill} so that text on it reaches {ON_ACCENT}")
     r, g, b = rgb(boot)
-    return {"primary": primary, "accent": accent, "boot": boot, "ansi": f"38;2;{r};{g};{b}", "accent_fill": fill,
+    light = d.fit_contrast(primary, "#ffffff", 4.5)     # the same colour as text on a light surface
+    return {"light_text": light, "primary": primary, "accent": accent, "boot": boot, "ansi": f"38;2;{r};{g};{b}", "accent_fill": fill,
             "on_accent": best_on(fill), "ramp": d.ramp(primary), "notes": notes}
 
 

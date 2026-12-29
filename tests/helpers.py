@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         open(self.repo, "w").write("\n".join(repo_names() + ["sunshine-base"]) + "\n")
         self.env = {"SUNSHINE_FLAVORS": FLAVORS, "SUNSHINE_MIGRATION_TOOLS": STUBS, "STUB_REPO": self.repo, "STUB_LOG": self.log,
-                    "STUB_UNITS": UNITS, "SUNSHINE_MIGRATION_ALLOW_NONROOT": "1", "SUNSHINE_MIGRATION_ONLINE": "1",
+                    "STUB_UNITS": UNITS, "LC_ALL": "C", "SUNSHINE_MIGRATION_ALLOW_NONROOT": "1", "SUNSHINE_MIGRATION_ONLINE": "1",
                     "SUNSHINE_MIGRATION_FREE_BYTES": str(50 << 30), "SUNSHINE_MIGRATION_RULES": os.path.join(HERE, "..", "data", "combinations.json")}
         self.saved = dict(os.environ)
         os.environ.update(self.env)
@@ -96,7 +96,7 @@ class Base(unittest.TestCase):
             for f in fs:
                 p = os.path.join(d, f)
                 rel = os.path.relpath(p, self.root)
-                if rel.startswith("var/lib/sunshine/migration") or rel.endswith("units-enabled"):
+                if rel.startswith(("var/lib/sunshine/migration", "var/log/sunshine", "var/lib/sunshine/care")) or rel.endswith("units-enabled"):
                     continue
                 out[rel] = os.readlink(p) if os.path.islink(p) else open(p, "rb").read()
         return out

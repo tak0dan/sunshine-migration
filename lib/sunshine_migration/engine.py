@@ -90,6 +90,23 @@ class Ctx:
         os.replace(tmp, os.path.join(self.sdir(), name))
 
 
+# ---- logging (a text log and the care event journal) ----------------------------------------------------------------------
+
+def jlog(ctx, kind, msg):
+    """One line in /var/log/sunshine/migration.log and one event in the care journal; never fails the migration."""
+    now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    tid = (ctx.txn or {}).get("id", "-")
+    try:
+        os.makedirs(ctx.p("var/log/sunshine"), exist_ok=True)
+        with open(ctx.p("var/log/sunshine/migration.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"{now} {tid} {kind} {msg}\n")
+        os.makedirs(ctx.p("var/lib/sunshine/care/journal"), exist_ok=True)
+        with open(ctx.p("var/lib/sunshine/care/journal/migration.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"schema": 1, "ts": now, "run": "migration", "type": kind, "msg": msg, "txn": tid}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 # ---- reading the system ----------------------------------------------------------------------------------------------------
 
 def read_text(ctx, rel):
@@ -211,11 +228,11 @@ def make_look(ctx, suns, feats, look_id, name=None, primary=None, accent=None, l
         pcol = lk.resolve_colour(primary, palettes) if primary else palettes.get(base_sun, "#ffc46b")
         derived = lk.derive(pcol, lk.resolve_colour(accent, palettes) if accent else None)
         rec = {"id": "look-custom", "kind": "custom", "sun": base_sun, "name": nm, "slug": lk.slug(nm), **{k: derived[k] for k in
-               ("primary", "accent", "boot", "ansi", "accent_fill", "on_accent", "notes")}}
+               ("primary", "accent", "boot", "ansi", "accent_fill", "on_accent", "notes", "light_text")}}
         if logo:
             if not os.path.isfile(logo):
                 raise lk.LookError(f"--logo: no such file {logo!r}")
-            rec["logo"] = {"mode": "file", "file": os.path.abspath(logo)}
+            rec["logo"] = {"mode": "file", "file": os.path.abspath(logo), "type": lk.check_logo(logo)}
         elif repaint:
             rec["logo"] = {"mode": "repaint", "source": repaint, "from": suns[repaint].get("color")}
         else:
@@ -255,6 +272,7 @@ def plan(ctx, suns, feats, wanted, look, sun_hint=None):
     remove = [p for p in cand if p not in prot and (purge or p in owned)]
     kept = [{"package": p, "why": "protected: part of the Sunshine base" if p in prot else "not installed by a migration; --purge removes it"}
             for p in cand if p not in remove]
+    dms = dm_choice(ctx, [u for f in add for u in feats[f]["services"]["enable"]])
     steps = []
 
     def S(kind, title, **kw):
@@ -288,6 +306,8 @@ def plan(ctx, suns, feats, wanted, look, sun_hint=None):
             S("svc", f"disable {u}", unit=u, action="disable")
     for f in add:
         for u in feats[f]["services"]["enable"]:
+            if u in dms["dropped"]:
+                continue
             S("svc", f"enable {u}", unit=u, action="enable")
     for f in add:
         for argv in feats[f]["commands"]["enable"]:
@@ -304,8 +324,13 @@ def plan(ctx, suns, feats, wanted, look, sun_hint=None):
     S("record", "record the composition", sun=new_sun, features=order, look=new_look)
     if look_changed:
         S("look", f"look: {new_look.get('name', new_look['id'])}", look=new_look)
+    if look_changed or any(re.fullmatch(r"linux(-[a-z0-9-]+)?|.*-(ucode|firmware)|grub|.*-initcpio.*|mkinitcpio.*", p) for p in install):
+        S("boot", "rebuild the boot menu and initramfs, then verify the kernels")
     S("readonly_close", "close /usr again")
     S("verify", "verify")
+    S("register", "register the sun in the Starmap set (only a verified custom sun is listed)")
+    if not ctx.f.get("no_snapshot"):
+        S("snapshot_after", "restore point of the finished system")
     size = size_of(ctx, install)
     read_only_after = any(c.get("argv") == ["sunshine-readonly", "on"] for c in steps if c["kind"] == "cmd") or (
         "immutability" in order and "immutability" in cur_f)
@@ -320,6 +345,10 @@ def plan(ctx, suns, feats, wanted, look, sun_hint=None):
     if any(feats[f]["network"] for f in add) and install:
         risks.append("needs the network for the packages that are not on this system")
     notes = combination_notes(order)
+    if dms["chosen"]:
+        notes.append(f"login screen {dms['chosen']} is enabled for the next boot; the running session is not touched (log out or reboot to see it)")
+    if any(s["kind"] == "boot" for s in steps):
+        notes.append("the boot menu and initramfs are rebuilt through the guarded tools; reboot to see the new boot look")
     return {"from": {"sun": cur["sun"], "features": cur["features"], "look": cur["look"], "inferred": bool(cur.get("inferred"))},
             "to": {"sun": new_sun, "features": order, "look": new_look},
             "features_add": add, "features_remove": rem, "packages_install": install, "packages_remove": remove, "packages_kept": kept,
@@ -329,7 +358,25 @@ def plan(ctx, suns, feats, wanted, look, sun_hint=None):
             "files": [x for s in steps if s["kind"] == "overlay" for x in s["files"]],
             "visual": visual_summary(ctx, new_look, look_changed),
             "read_only_after": read_only_after, "size_bytes": size, "network": any(feats[f]["network"] for f in add) and bool(install),
-            "risks": risks, "notes": notes, "steps": steps}
+            "risks": risks, "notes": notes, "steps": steps, "sources": sorted({feats[f]["source"] for f in order})}
+
+
+def dm_choice(ctx, units):
+    """Units that are display managers (Alias=display-manager.service in their unit file, found on this system, not by name).
+    Two of them cannot both be the login screen: --dm UNIT says the winner, otherwise the plan refuses and names them."""
+    found = []
+    for u in dict.fromkeys(units):
+        for d in ("usr/lib/systemd/system", "etc/systemd/system"):
+            if re.search(r"^Alias=display-manager\.service", read_text(ctx, f"{d}/{u}"), re.M):
+                found.append(u)
+                break
+    want = ctx.f.get("dm")
+    if len(found) > 1:
+        if not want:
+            raise Refuse("two display managers are wanted (" + ", ".join(found) + "): only one can be the login screen; choose with --dm UNIT")
+        if want not in found:
+            raise Refuse(f"--dm {want}: not one of {', '.join(found)}")
+    return {"chosen": want or (found[0] if found else None), "dropped": [u for u in found if u != (want or found[0])] if found else []}
 
 
 def combination_notes(order):
@@ -391,10 +438,28 @@ def preflight(ctx, pl, resume=False):
         bad.append(f"not enough disk space: {free >> 20} MiB free, {need >> 20} MiB needed")
     if pl["network"] and not ctx.f.get("offline") and not online(ctx):
         bad.append("no network, and this migration needs packages that are not installed: connect, or use --offline when the packages are in the cache")
+    held = held_conflicts(ctx, list(pl.get("packages_install", [])) + list(pl.get("packages_remove", [])))
+    if held:
+        bad.append("held packages (IgnorePkg/HoldPkg in pacman.conf) are part of this change: " + ", ".join(held))
+    if pl.get("packages_install") and not resume and outdated(ctx):
+        bad.append("the system is not fully up to date (installing now would be a partial upgrade): run sunshine-update first")
     j = ctx.read_json("journal.json")
     if j and j.get("status") in ("running", "failed") and not resume:
         bad.append("an earlier migration did not finish: run `sunshine-migration resume` or `sunshine-migration undo`")
     return bad
+
+
+def held_conflicts(ctx, pkgs):
+    names = set()
+    for m in re.finditer(r"^\s*(?:IgnorePkg|HoldPkg)\s*=\s*(.*)$", read_text(ctx, "etc/pacman.conf"), re.M):
+        names |= set(m.group(1).split())
+    return sorted(p for p in pkgs if p in names)
+
+
+def outdated(ctx):
+    """Packages with a newer version in the synced databases (a partial upgrade if something is installed now)."""
+    r = ctx.pacman("-Qu")
+    return [l.split()[0] for l in r.stdout.splitlines() if l.strip()] if r.returncode == 0 else []
 
 
 def online(ctx):
@@ -419,7 +484,7 @@ def touch(ctx, rel, keep=True):
     if os.path.islink(path):
         t["files"][rel] = {"was": "link", "target": os.readlink(path)}
     elif os.path.isfile(path):
-        bdir = os.path.join(ctx.sdir(), "backup", t["id"])
+        bdir = ctx.p("var/lib/sunshine/migration-backup/" + t["id"])
         dst = os.path.join(bdir, rel.lstrip("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(path, dst)
@@ -660,6 +725,14 @@ def logo_files(ctx, rec):
         if not src:
             raise StepError(f"the logo of {base} is not installed (sunshine-art-{base})")
     ext = ".txt" if src.lower().endswith((".txt", ".ans", ".ansi")) else ".png"
+    if lg["mode"] == "file" and lg.get("type") == "svg":
+        conv = ctx.tool("rsvg-convert")
+        if not conv:
+            raise StepError("an SVG logo needs rsvg-convert (librsvg); give a PNG instead")
+        tmp = ctx.p(f"var/lib/sunshine/migration/logo-{alias}.png")
+        os.makedirs(os.path.dirname(tmp), exist_ok=True)
+        ctx.run([conv, "-w", str(lk.LOGO_SIZES["icon"]), "-h", str(lk.LOGO_SIZES["icon"]), "--keep-aspect-ratio", "-o", tmp, src], check=True)
+        src = tmp
     rel = f"etc/sunshine/fastfetch/logos/{alias}{ext}"
     touch(ctx, rel)
     os.makedirs(os.path.dirname(ctx.p(rel)), exist_ok=True)
@@ -683,6 +756,7 @@ def logo_files(ctx, rec):
     else:
         shutil.copyfile(src, ctx.p(rel))
     if ext == ".png":
+        sizes_from_logo(ctx, ctx.p(rel), alias)
         touch(ctx, "etc/sunshine/edition-logo.png")
         if os.path.lexists(ctx.p("etc/sunshine/edition-logo.png")):
             os.remove(ctx.p("etc/sunshine/edition-logo.png"))
@@ -691,6 +765,24 @@ def logo_files(ctx, rec):
         touch(ctx, "etc/sunshine/edition-logo.txt")
         shutil.copyfile(ctx.p(rel), ctx.p("etc/sunshine/edition-logo.txt"))
     return alias
+
+
+def sizes_from_logo(ctx, png, alias):
+    """The sizes the system uses (boot menu, login screen, icon, fastfetch), made from one picture; Pillow is needed, without it the one file stays."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    try:
+        with Image.open(png) as im:
+            im = im.convert("RGBA")
+            for use, px in lk.LOGO_SIZES.items():
+                rel = f"etc/sunshine/custom-sun/logo-{use}.png"
+                touch(ctx, rel, keep=False)
+                os.makedirs(os.path.dirname(ctx.p(rel)), exist_ok=True)
+                im.resize((px, px), Image.LANCZOS).save(ctx.p(rel))
+    except Exception:       # not a picture Pillow can read: the single logo file stays, the sizes are not made
+        return
 
 
 def do_look(ctx, st):
@@ -732,11 +824,12 @@ def do_look(ctx, st):
         notes.append("no desktop environment installed: wallpapers untouched; window manager setups are never changed")
     if rec["kind"] == "custom" and rec.get("logo", {}).get("mode") in ("file", "repaint"):
         gl = ctx.p("usr/share/grub/themes/sunshine-visuals/logo.png")
-        if os.path.isfile(gl) and rec["logo"]["mode"] == "repaint":
+        if os.path.isfile(gl) and os.path.isfile(ctx.p("etc/sunshine/custom-sun/logo-grub.png")):
             try:
                 from PIL import Image
-                with Image.open(ctx.p(f"etc/sunshine/fastfetch/logos/{alias}.png")) as im:
-                    im.convert("RGBA").resize((150, 150), Image.LANCZOS).save(gl)
+                touch(ctx, "usr/share/grub/themes/sunshine-visuals/logo.png", keep=False)
+                with Image.open(ctx.p("etc/sunshine/custom-sun/logo-grub.png")) as im:
+                    im.save(gl)
             except Exception:
                 notes.append("the boot menu logo was left as it was")
     ff = ctx.tool("fastfetch") or ctx.tool("sunshine-fastfetch")
@@ -762,16 +855,112 @@ def do_record(ctx, st):
     feats_only = [f for f in st["features"] if feats[f]["kind"] == "feature"]
     write_file(ctx, "etc/sunshine/sun", "sun=%s\nbase=arch\nname=%s\nfeatures=%s\nmoons=%s\nlook=%s\n" % (
         sun, st["look"].get("name", sun) if sun == "custom" else suns[sun].get("name", sun), ",".join(feats_only), ",".join(moons), st["look"]["id"]), keep=False)
+    cs = "etc/sunshine/custom-sun.json"
+    if sun == "custom":
+        write_file(ctx, cs, json.dumps(composition(suns, feats, st["features"], st["look"]), indent=1, sort_keys=True) + "\n", keep=False)
+    elif os.path.lexists(ctx.p(cs)):
+        touch(ctx, cs, keep=False)
+        os.remove(ctx.p(cs))
     return {}
 
 
+def do_boot(ctx, st):
+    """The guarded paths only: sunshine-boot-rebuild, then sunshine-kernel verify. A tool that is not installed is skipped and said so."""
+    ran = []
+    if ctx.root != "/" and not ctx.tools:     # a tree that is not the running system has no boot loader to rebuild
+        st["note"] = "not the running system: boot tools skipped"
+        return {}
+    for argv in (["sunshine-boot-rebuild"], ["sunshine-kernel", "verify"]):
+        exe = ctx.tool(argv[0])
+        if not exe:
+            continue
+        r = ctx.run([exe] + argv[1:], timeout=900)
+        if r.returncode:
+            raise StepError(f"{' '.join(argv)}: {(r.stderr or r.stdout).strip()[-300:]}")
+        ran.append(argv[0])
+    st["note"] = ("ran " + ", ".join(ran)) if ran else "no boot tools here: skipped"
+    return {}
+
+
+def registration(suns, feats, order, look, name):
+    """The Starmap entry of a custom sun: every inherited add-on once (stable id), with the sun it came from."""
+    uniq = list(dict.fromkeys(f for f in order if feats[f]["kind"] == "feature"))
+    prov = {f: feats[f]["source"] for f in uniq}
+    src = sorted(set(prov.values()), key=lambda x: suns[x].get("order", 99))
+    pk = list(dict.fromkeys(p for f in order for p in feature_packages_static(feats[f])))
+    return {"id": "custom", "name": name, "tagline": "Inherited from " + ", ".join(suns[x].get("name", x) for x in src) if src else "Built from add-ons",
+            "description": f"A custom sun built from add-ons of other suns ({', '.join(src) or 'none'}).", "available": True, "stability": "preview",
+            "custom": True, "order": 90, "color": look.get("primary"), "accent": look.get("accent"), "needs_network": True,
+            "packages": pk, "features": [feats[f]["name"] for f in uniq], "inherited_from": prov,
+            "moons": [{"id": feats[f]["moon"], "name": feats[f]["name"], "packages": feats[f]["packages"]} for f in order if feats[f]["kind"] == "moon"]}
+
+
+def feature_packages_static(f):
+    return list(f["packages"])
+
+
+def do_register(ctx, st):
+    suns, feats, _ = load(ctx)
+    rel = "etc/sunshine/flavors.d/custom.json"
+    to = ctx.txn["to"]
+    if to["sun"] == "custom":
+        write_file(ctx, rel, json.dumps(registration(suns, feats, to["features"], to["look"], to["look"].get("name", "Custom")), indent=1, sort_keys=True,
+                                         ensure_ascii=False) + "\n", keep=False)
+    elif os.path.lexists(ctx.p(rel)):
+        touch(ctx, rel, keep=False)
+        os.remove(ctx.p(rel))
+    return {}
+
+
+def do_snapshot_after(ctx, st):
+    """Best effort: the migration is already complete, a missing restore point must not undo it."""
+    exe = ctx.tool("sunshine-snapshot")
+    if exe:
+        r = ctx.run([exe, "create", f"after migration {ctx.txn['id']}"])
+        if r.returncode == 0:
+            ctx.txn["snapshot_after"] = (r.stdout.strip().splitlines() or ["created"])[-1]
+        else:
+            st["note"] = "the closing restore point could not be made"
+    return {}
+
+
+def composition(suns, feats, order, look):
+    """The recipe of a custom sun: which add-on came from which sun, the moons, the look. Exportable, importable, read by updates and Care."""
+    return {"format": "sunshine-custom-sun-1", "base": "arch",
+            "features": [{"id": f, "source": feats[f]["source"]} for f in dict.fromkeys(order) if feats[f]["kind"] == "feature"],
+            "moons": [{"id": feats[f]["moon"], "source": feats[f]["source"]} for f in order if feats[f]["kind"] == "moon"],
+            "look": look}
+
+
+def import_composition(feats, data):
+    if not isinstance(data, dict) or data.get("format") != "sunshine-custom-sun-1":
+        raise Refuse("not a sunshine custom sun file (format sunshine-custom-sun-1)")
+    ids = [x["id"] for x in data.get("features", []) if isinstance(x, dict) and "id" in x]
+    moons = []
+    for m in data.get("moons", []):
+        hit = [f["id"] for f in feats.values() if f["kind"] == "moon" and f.get("moon") == m.get("id") and f["source"] == m.get("source")]
+        if not hit:
+            raise Refuse(f"unknown moon {m!r}")
+        moons.append(hit[0])
+    for i in ids:
+        if i not in feats or feats[i]["kind"] != "feature":
+            raise Refuse(f"unknown add-on {i!r}")
+    return ids + moons, data.get("look")
+
+
 def do_verify(ctx, st):
+    suns, feats, _ = load(ctx)
+    res = verify(ctx, suns, feats, post=ctx.txn["to"]["sun"], features=ctx.txn["to"]["features"], look=ctx.txn["to"]["look"])
+    bad = [x for x in res if not x["ok"] and x.get("hard")]
+    if bad:
+        raise StepError("verification failed: " + "; ".join(f"{x['check']}: {x['detail']}" for x in bad))
+    st["note"] = "; ".join(f"{x['check']}: {x['detail']}" for x in res if not x["ok"]) or "all checks passed"
     return {}
 
 
 STEPS = {"snapshot": do_snapshot, "readonly_open": do_readonly_open, "readonly_close": do_readonly_close, "multilib": do_multilib,
          "pkg_install": do_pkg_install, "overlay": do_overlay, "config": do_config, "apps": do_apps, "svc": do_svc, "cmd": do_cmd,
-         "pkg_remove": do_pkg_remove, "files_remove": do_files_remove, "look": do_look, "record": do_record, "verify": do_verify}
+         "pkg_remove": do_pkg_remove, "boot": do_boot, "register": do_register, "snapshot_after": do_snapshot_after, "files_remove": do_files_remove, "look": do_look, "record": do_record, "verify": do_verify}
 
 
 def undo_step(ctx, st):
@@ -804,13 +993,16 @@ def run_txn(ctx, txn, say=print):
     ctx.txn = txn
     txn["status"] = "running"
     ctx.write_json("journal.json", txn)
+    jlog(ctx, "start", f"{txn['title']} ({txn['from']['sun']} -> {txn['to']['sun']}), {len(txn['steps'])} steps")
     for st in txn["steps"]:
         if st["status"] == "done":
             continue
         say(f"  {st['id']}  {st['title']}")
+        jlog(ctx, "step", f"{st['id']} {st['title']}")
         try:
             st["undo_rec"] = STEPS[st["kind"]](ctx, st)
             st["status"] = "done"
+            jlog(ctx, "step-done", f"{st['id']}" + (f": {st['note']}" if st.get("note") else ""))
             ctx.write_json("journal.json", txn)
             if os.environ.get("SUNSHINE_MIGRATION_FAIL_AFTER") == st["id"]:
                 raise StepError("injected failure (test)")
@@ -818,6 +1010,7 @@ def run_txn(ctx, txn, say=print):
             st["status"] = "failed"
             st["error"] = str(e)
             txn["error"] = f"{st['id']}: {e}"
+            jlog(ctx, "step-failed", txn["error"])
             ctx.write_json("journal.json", txn)
             if ctx.f.get("no_rollback"):
                 txn["status"] = "failed"
@@ -827,6 +1020,7 @@ def run_txn(ctx, txn, say=print):
             rollback(ctx, txn, say)
             return False, f"failed at {st['id']}: {e}; rolled back" + (f" (restore point: {txn['snapshot']})" if txn.get("snapshot") else "")
     finish(ctx, txn)
+    jlog(ctx, "done", txn["title"])
     return True, "done"
 
 
@@ -884,6 +1078,7 @@ def rollback(ctx, txn, say=print):
         ctx.run([vis, "set", prev] if prev else [vis, "default"], env=None) if ctx.root == "/" else \
             ctx.run([vis, "set", prev, "--root", ctx.root] if prev else [vis, "default", "--root", ctx.root])
     txn["status"] = "rolled-back"
+    jlog(ctx, "rolled-back", txn["title"])
     ctx.write_json("journal.json", txn)
     hist = os.path.join(ctx.sdir(), "history")
     os.makedirs(hist, exist_ok=True)
@@ -927,9 +1122,12 @@ def undo_last(ctx, say=print):
     return t
 
 
-def verify(ctx, suns, feats):
-    """Checks that the system matches the recorded composition, then asks sunshine-health."""
+def verify(ctx, suns, feats, post=None, features=None, look=None):
+    """Checks that the system matches the recorded composition (or the one just applied: post/features/look), then asks selfheal, identity and
+    sunshine-health. Only the marker and the identity are `hard` (they fail the migration); the rest is reported."""
     st = current(ctx, suns, feats)
+    if post:
+        st = {**st, "sun": post, "features": features, "look": look, "inferred": False}
     res = []
     have = installed_pkgs(ctx)
     for f in st["features"]:
@@ -941,11 +1139,15 @@ def verify(ctx, suns, feats):
                 en = systemctl(ctx, "is-enabled", u).stdout.strip()
                 res.append({"check": f"{u} ({f})", "ok": en.startswith("enabled") or en == "static", "detail": en})
     flavor = read_text(ctx, "var/lib/sunshine/flavor").strip()
-    res.append({"check": "flavor record", "ok": flavor == st["sun"] or bool(st.get("inferred")), "detail": flavor})
+    res.append({"check": "flavor record", "ok": flavor == st["sun"] or bool(st.get("inferred")), "detail": flavor, "hard": True})
     idt = ctx.tool("sunshine-identity")
     if idt:
         r = ctx.run([idt, "check"] + (["--root", ctx.root] if ctx.root != "/" else []))
-        res.append({"check": "identity", "ok": r.returncode == 0, "detail": r.stdout.strip()[-120:]})
+        res.append({"check": "identity", "ok": r.returncode == 0, "detail": r.stdout.strip()[-120:], "hard": True})
+    sh = ctx.tool("sunshine-selfheal")
+    if sh:
+        r = ctx.run([sh, "verify", "--quiet"], timeout=600)
+        res.append({"check": "selfheal verify", "ok": r.returncode in (0, 3), "detail": f"exit {r.returncode}"})
     h = ctx.tool("sunshine-health")
     if h:
         r = ctx.run([h, "--check", "--json"], timeout=600)

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Test double: logs its call; `check` and everything else succeed unless STUB_FAIL names this tool.
+n=$(basename "$0")
+[ -n "$STUB_LOG" ] && echo "$n $*" >> "$STUB_LOG"
+case "$STUB_FAIL" in *"$n"*) echo "$n: failed on purpose" >&2; exit 1;; esac
+if [ "$n" = fastfetch ] && [ "$1" = --list-logos ]; then
+  for d in "$FASTFETCH_LOGO_ALIAS_DIR" "$SUNSHINE_FASTFETCH_LOCAL_DIR"; do for f in "$d"/*.png "$d"/*.txt; do [ -f "$f" ] && basename "$f" | sed 's/\.[a-z]*$//'; done; done
+fi
+[ "$n" = sunshine-snapshot ] && [ "$1" = create ] && echo "snap-42"
+exit 0
