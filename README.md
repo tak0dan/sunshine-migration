@@ -84,3 +84,7 @@ Version 0.1.0 (tag `v0.1.0`). In the SunshineOS repository it is packaged as `pk
 Not verified: no VM run is recorded. A VM run is still needed to prove an installed Sol disk migrates to Betelgeuse and Polaris and back, with the real boot (read-only `/usr`, GRUB menu, SDDM, Plasma wallpaper, Tor).
 
 License: GPL-3.0-or-later. `lib/sunshine_migration/designmath.py` is vendored from design-math (same author).
+
+## Where the code lives now
+
+From SunshineOS `sunshine-base` 0.9-108 the tool ships inside `sunshine-base` (source: `pkgs/sunshine-base/migration/` in tak0dan/SunshineOS); this repository stays a working development mirror of the same code (v0.2.0: `compose`, `visuals`, `export`/`import`, custom suns registered in the Starmap after a verified run, logs and care journal, held-package and partial-upgrade refusals).

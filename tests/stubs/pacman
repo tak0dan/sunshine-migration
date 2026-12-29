@@ -14,6 +14,9 @@ def L(s):
     if log: open(log, "a").write(s + "\n")
 cmd = a[0]; names = [x for x in a[1:] if not x.startswith("-") and x not in ("etc/skel/.config/gtk-*", "etc/xdg/mimeapps.list")]
 if cmd == "-Qq": print("\n".join(sorted(have))); sys.exit(0)
+if cmd == "-Qu":
+    out = os.environ.get("STUB_OUTDATED", "").split()
+    print("\n".join(f"{n} 1-1 -> 2-1" for n in out)); sys.exit(0)
 if cmd == "-Qi":
     print("Name : sunshine-base\nDepends On      : sunshine-snapshot sunshine-starmap\n"); sys.exit(0)
 if cmd == "-Si":
